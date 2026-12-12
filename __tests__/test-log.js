@@ -3,6 +3,7 @@ import * as path from 'path'
 
 import { pgp } from '@isomorphic-git/pgp-plugin'
 import {
+  annotatedTag,
   add,
   commit,
   hashBlob,
@@ -1355,5 +1356,103 @@ dGs=
       'Alice second',
       'Alice first',
     ])
+  })
+
+  it('unions multiple branches and an annotated tag without duplicates', async () => {
+    const { fs, dir } = await makeFixture('test-init')
+    await init({ fs, dir, defaultBranch: 'main' })
+    const author = {
+      name: 'Night Ledger',
+      email: 'night@example.com',
+      timestamp: 1700000000,
+      timezoneOffset: 0,
+    }
+
+    await fs.write(path.join(dir, 'ledger.txt'), 'base\n')
+    await add({ fs, dir, filepath: 'ledger.txt' })
+    const base = await commit({
+      fs,
+      dir,
+      author,
+      committer: author,
+      message: 'base\n',
+    })
+
+    await fs.write(path.join(dir, 'ledger.txt'), 'main-1\n')
+    await add({ fs, dir, filepath: 'ledger.txt' })
+    const mainOne = await commit({
+      fs,
+      dir,
+      author: { ...author, timestamp: author.timestamp + 10 },
+      committer: { ...author, timestamp: author.timestamp + 10 },
+      message: 'main-1\n',
+    })
+
+    await fs.write(path.join(dir, 'ledger.txt'), 'main-2\n')
+    await add({ fs, dir, filepath: 'ledger.txt' })
+    const mainTwo = await commit({
+      fs,
+      dir,
+      author: { ...author, timestamp: author.timestamp + 20 },
+      committer: { ...author, timestamp: author.timestamp + 20 },
+      message: 'main-2\n',
+    })
+
+    await fs.write(path.join(dir, 'ledger.txt'), 'ledger-1\n')
+    await add({ fs, dir, filepath: 'ledger.txt' })
+    const ledgerOne = await commit({
+      fs,
+      dir,
+      ref: 'refs/heads/ledger',
+      parent: [base],
+      author: { ...author, timestamp: author.timestamp + 30 },
+      committer: { ...author, timestamp: author.timestamp + 30 },
+      message: 'ledger-1\n',
+    })
+
+    await fs.write(path.join(dir, 'ledger.txt'), 'ledger-2\n')
+    await add({ fs, dir, filepath: 'ledger.txt' })
+    const ledgerTwo = await commit({
+      fs,
+      dir,
+      ref: 'refs/heads/ledger',
+      author: { ...author, timestamp: author.timestamp + 40 },
+      committer: { ...author, timestamp: author.timestamp + 40 },
+      message: 'ledger-2\n',
+    })
+
+    await annotatedTag({
+      fs,
+      dir,
+      ref: 'reconcile',
+      object: ledgerTwo,
+      tagger: { ...author, timestamp: author.timestamp + 41 },
+      message: 'three references\n',
+    })
+
+    expect(await resolveRef({ fs, dir, ref: 'main' })).toBe(mainTwo)
+    expect(await resolveRef({ fs, dir, ref: 'ledger' })).toBe(ledgerTwo)
+    const tagOid = await resolveRef({ fs, dir, ref: 'reconcile' })
+    expect(tagOid).not.toBe(ledgerTwo)
+
+    const commits = await log({
+      fs,
+      dir,
+      ref: ['main', 'ledger', 'reconcile'],
+      cache: {},
+      includeChanges: true,
+    })
+    const oids = commits.map(commit => commit.oid)
+
+    expect(oids).toHaveLength(5)
+    expect(new Set(oids).size).toBe(5)
+    expect(oids).toEqual([ledgerTwo, ledgerOne, mainTwo, mainOne, base])
+    expect(oids).toContain(ledgerOne)
+    expect(oids).toContain(ledgerTwo)
+    expect(commits.every(commit => Array.isArray(commit.commit.changes))).toBe(
+      true
+    )
+    expect(mainOne).toMatch(/^[0-9a-f]{40}$/)
+    expect(tagOid).toMatch(/^[0-9a-f]{40}$/)
   })
 })

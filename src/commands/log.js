@@ -19,7 +19,7 @@ import { resolveFilepathEntry } from '../utils/resolveFilepath.js'
  * @param {any} args.cache
  * @param {string} args.gitdir
  * @param {string=} args.filepath optional get the commit for the filepath only
- * @param {string} args.ref
+ * @param {string|string[]} args.ref one or more refs to start the history walk from
  * @param {number|void} args.depth
  * @param {string} [args.author] - Return only commits whose author matches this case-insensitive JavaScript regular expression, tested against the author's `Name <email>` string
  * @param {boolean=} [args.force=false] do not throw error if filepath is not exist (works only for a single file). defaults to false
@@ -81,11 +81,26 @@ export async function _log({
     commits.push(commit)
   }
   const shallowCommits = await GitShallowManager.read({ fs, gitdir })
-  const oid = await GitRefManager.resolve({ fs, gitdir, ref })
-  const tips = [await _readCommit({ fs, cache, gitdir, oid })]
-  const scheduled = new Set([tips[0].oid])
-  const arrivalOrder = new Map([[tips[0].oid, 0]])
-  let arrivals = 1
+  const refList = Array.isArray(ref) ? ref : [ref]
+  const resolvedOids = await Promise.all(
+    refList.map(startRef =>
+      GitRefManager.resolve({ fs, gitdir, ref: startRef })
+    )
+  )
+  const initialCommits = await Promise.all(
+    resolvedOids.map(oid => _readCommit({ fs, cache, gitdir, oid }))
+  )
+  const tips = []
+  const scheduled = new Set()
+  const arrivalOrder = new Map()
+  let arrivals = 0
+  for (const commit of initialCommits) {
+    if (scheduled.has(commit.oid)) continue
+    scheduled.add(commit.oid)
+    arrivalOrder.set(commit.oid, arrivals)
+    arrivals += 1
+    tips.push(commit)
+  }
   let lastFileOid
   let lastFileMode
   let lastCommit

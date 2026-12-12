@@ -15,7 +15,7 @@ import { join } from '../utils/join.js'
  * @param {string} [args.dir] - The [working tree](dir-vs-gitdir.md) directory path
  * @param {string} [args.gitdir=join(dir,'.git')] - [required] The [git directory](dir-vs-gitdir.md) path
  * @param {string=} args.filepath optional get the commit for the filepath only
- * @param {string} [args.ref = 'HEAD'] - The commit to begin walking backwards through the history from
+ * @param {string|string[]} [args.ref = 'HEAD'] - The commit or refs to begin walking backwards through the history from. An array unions the reachable history of all refs and deduplicates shared commits.
  * @param {number=} [args.depth] - Limit the number of commits returned (after `author` and `since` filters are applied). No limit by default.
  * @param {Date} [args.since] - Return history newer than the given date. Can be combined with `depth` to get whichever is shorter.
  * @param {string} [args.author] - Return only commits whose author matches this case-insensitive JavaScript regular expression, tested against the author's `Name <email>` string. (Unlike `git log --author`, which is case-sensitive and uses basic regular expressions.)

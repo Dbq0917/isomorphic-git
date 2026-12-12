@@ -6,6 +6,8 @@ import { readObjectPacked } from '../storage/readObjectPacked.js'
 import { inflate } from '../utils/inflate.js'
 import { shasum } from '../utils/shasum.js'
 
+import { getObjectReadCache } from './ObjectReadCache.js'
+
 /**
  * @param {object} args
  * @param {import('../models/FileSystem.js').FileSystem} args.fs
@@ -14,7 +16,23 @@ import { shasum } from '../utils/shasum.js'
  * @param {string} args.oid
  * @param {string} [args.format]
  */
-export async function _readObject({
+export async function _readObject(args) {
+  const { cache, oid, format = 'content' } = args
+  const objectCache =
+    format === 'content' ? getObjectReadCache(cache) : undefined
+  const cachedResult = objectCache?.get(oid)
+  if (cachedResult !== undefined) {
+    return { ...cachedResult }
+  }
+
+  const result = await readObjectFromStorage(args)
+  if (result?.format === 'content' && result.type) {
+    objectCache?.set(oid, result)
+  }
+  return result
+}
+
+async function readObjectFromStorage({
   fs,
   cache,
   gitdir,
