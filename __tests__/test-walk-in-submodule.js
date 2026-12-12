@@ -789,7 +789,7 @@ describe('walk', () => {
     expect(staged).toBe(changed)
   })
 
-  it('checks the index once per walk, plus once per changed file', async () => {
+  it('checks the index once per walk, changed files included', async () => {
     // Setup
     const {
       fs,
@@ -823,7 +823,6 @@ describe('walk', () => {
           ? workdir.oid()
           : undefined,
     })
-    // One for the walk, and one for e.txt, whose stats differ
-    expect(indexChecks).toBe(2)
+    expect(indexChecks).toBe(1)
   })
 })

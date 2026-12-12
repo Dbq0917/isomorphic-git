@@ -183,7 +183,13 @@ export async function statusMatrix({
       cache,
       dir,
       gitdir: updatedGitdir,
-      trees: [TREE({ ref }), WORKDIR({ refresh }), STAGE()],
+      trees: [
+        TREE({ ref }),
+        WORKDIR({ refresh, retainContent: false }),
+        STAGE(),
+      ],
+      shouldWalk: filepath =>
+        filepaths.some(base => worthWalking(filepath, base)),
       map: async function (filepath, [head, workdir, stage]) {
         // Ignore ignored files, but only if they are not already tracked.
         if (!head && !stage && workdir) {

@@ -36,7 +36,12 @@ export async function _walk({
     if (parent !== undefined) flatten.unshift(parent)
     return flatten
   },
-  // The default iterate function walks all children concurrently
+  // Prune the child iterator before it is handed to `iterate`. `map` still
+  // sees the root entry, so callers can keep their usual pruning logic there.
+  shouldWalk = null,
+  // The default iterate function walks all children concurrently. Callers can
+  // pass their own `iterate` to bound it; the WORKDIR walker separately limits
+  // how many changed files are read and hashed at once.
   iterate = (walk, children) => Promise.all([...children].map(walk)),
 }) {
   const walkers = trees.map(proxy =>
@@ -72,7 +77,16 @@ export async function _walk({
     const fullpath = entries.find(entry => entry && entry._fullpath)._fullpath
     const parent = await map(fullpath, entries)
     if (parent !== null) {
-      let walkedChildren = await iterate(walk, children)
+      let childIterator = children
+      if (shouldWalk) {
+        childIterator = (function* () {
+          for (const child of children) {
+            const filepath = child.find(entry => entry !== null)
+            if (filepath === undefined || shouldWalk(filepath)) yield child
+          }
+        })()
+      }
+      let walkedChildren = await iterate(walk, childIterator)
       walkedChildren = walkedChildren.filter(x => x !== undefined)
       return reduce(parent, walkedChildren)
     }
